@@ -34,21 +34,15 @@ from app.ingestion.toc_extractor import (
     TOCExtractor
 )
 
+from app.utils.entity_cache import (
+    EntityCache
+)
 
 def build_answer_generator():
 
-    toc = TOCExtractor(
-        "../docs/The-Gale-Encyclopedia-of-Medicine-3rd-Edition.pdf"
-    )
-
-    entries = (
-        toc.build_page_ranges()
-    )
-
-    medical_entries = [
-        entry["entry_name"]
-        for entry in entries
-    ]
+    medical_entries = (
+    EntityCache.load()
+)
 
     entity_extractor = (
         EntityExtractor(

@@ -4,7 +4,7 @@ import numpy as np
 
 from app.utils.logger import logger
 from app.vectorstore.embedding_model import (
-    embedding_model
+    get_embedding_model
 )
 
 
@@ -22,7 +22,7 @@ class EmbeddingGenerator:
 
     def __init__(self):
 
-        self.model = embedding_model
+        self.model = get_embedding_model()
 
         self.embedding_dimension = (
             self.model.get_embedding_dimension()

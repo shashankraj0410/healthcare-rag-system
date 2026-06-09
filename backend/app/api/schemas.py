@@ -5,6 +5,8 @@ from typing import List
 class QuestionRequest(
     BaseModel
 ):
+    session_id: str
+    
     question: str
 
 

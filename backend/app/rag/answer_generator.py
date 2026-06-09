@@ -45,6 +45,22 @@ from app.rag.reranker import (
     MedicalReranker
 )
 
+from app.rag.safety_classifier import (
+    SafetyClassifier
+)
+
+from app.rag.safety_responses import (
+    SafetyResponses
+)
+
+from app.rag.query_rewriter import (
+    QueryRewriter
+)
+
+from app.rag.conversation_memory import (
+    memory
+)
+
 class AnswerGenerator:
     """
     End-to-end RAG answer generation.
@@ -112,7 +128,16 @@ class AnswerGenerator:
 
         self.reranker = (
            MedicalReranker()
-  )
+        
+        )
+           
+        self.safety_classifier = (
+            SafetyClassifier()
+        )
+
+        self.query_rewriter = (
+            QueryRewriter()
+        )
 
     def _build_sources(
         self,
@@ -167,6 +192,36 @@ class AnswerGenerator:
             f"Generating answer for: "
             f"{question}"
         )
+        
+        
+        question = self.query_rewriter.rewrite(
+            question
+        )
+        
+        logger.info(
+            f"Rewritten question: "
+            f"{question}"
+        )
+        
+        
+        safety_result = (
+            self.safety_classifier
+            .check(question)
+        )
+        
+        if not safety_result["safe"]:
+            
+            return {
+                "question": question,
+                "query_type": "safety",
+                "detected_section": None,
+                "detected_entity": None,
+                "answer": SafetyResponses.get_response(
+                    safety_result["category"]
+                ),
+                "safety_category": safety_result["category"],
+                "sources": []
+            }
 
         query_type = (
             self.query_classifier
@@ -308,12 +363,28 @@ class AnswerGenerator:
                 )
             )
 
-            answer = (
-                self.gemini_service
-                .generate(
-                    prompt
-                )
-            )
+            try:
+
+               answer = (
+                   self.gemini_service
+                   .generate(
+                       prompt
+                   )
+               )
+
+            except Exception as e:
+
+                   logger.error(
+                       f"LLM generation failed: {e}"
+                   )
+               
+                   answer = (
+                       "I found relevant medical "
+                       "information, but the AI "
+                       "response service is currently "
+                       "unavailable. Please review "
+                       "the retrieved sources below."
+                   )
 
             return {
                 "question": question,
@@ -345,7 +416,9 @@ class AnswerGenerator:
                 question
             )
         )
-
+        logger.info(
+             f"Entity after rewrite: {entity}"
+        )
         logger.info(
             f"Detected entity: "
             f"{entity}"
@@ -364,27 +437,52 @@ class AnswerGenerator:
                 entry_name=entity
             )
         )
+        
+        logger.info(
+           f"Retrieved chunk count: "
+           f"{len(retrieved_chunks)}"
+        )
 
         if not retrieved_chunks:
 
             logger.warning(
-                f"No chunks found for "
-                f"question: {question}"
+             f"No chunks found for "
+             f"question: {question}"
+         )
+    
+            return {
+             "question": question,
+             "query_type": query_type,
+             "detected_section": section,
+             "detected_entity": entity,
+             "answer": (
+                 "I could not find "
+                 "relevant information "
+                 "in the medical "
+                 "knowledge base."
+             ),
+             "sources": []
+         }
+
+
+        entity_to_save = entity
+
+        if (
+            not entity_to_save
+            and retrieved_chunks
+        ):
+
+           entity_to_save = (
+                retrieved_chunks[0][
+                    "entry_name"
+                ]
             )
 
-            return {
-                "question": question,
-                "query_type": query_type,
-                "detected_section": section,
-                "detected_entity": entity,
-                "answer": (
-                    "I could not find "
-                    "relevant information "
-                    "in the medical "
-                    "knowledge base."
-                ),
-                "sources": []
-            }
+        if entity_to_save:
+
+         memory.save_entity(
+             entity_to_save
+         )
 
         context = (
             self.context_builder
@@ -401,13 +499,29 @@ class AnswerGenerator:
             )
         )
 
-        answer = (
-            self.gemini_service
-            .generate(
-                prompt
-            )
-        )
+        try:
 
+           answer = (
+               self.gemini_service
+               .generate(
+                   prompt
+               )
+           )
+
+        except Exception as e:
+
+          logger.error(
+              f"LLM generation failed: {e}"
+          )
+      
+          answer = (
+              "I found potentially relevant "
+              "medical information, but the "
+              "AI response service is "
+              "currently unavailable. "
+              "Please review the retrieved "
+              "sources below."
+          )
         return {
             "question": question,
             "query_type": query_type,

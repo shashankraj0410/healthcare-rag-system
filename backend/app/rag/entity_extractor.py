@@ -1,5 +1,5 @@
 from typing import List, Optional
-
+from rapidfuzz import process
 
 class EntityExtractor:
     """
@@ -19,16 +19,34 @@ class EntityExtractor:
         )
 
     def extract_entity(
-        self,
-        query: str
-    ) -> Optional[str]:
+    self,
+    query: str
+):
 
-        query_lower = query.lower()
-
-        for entry in self.medical_entries:
-
-            if entry.lower() in query_lower:
-
-                return entry
-
-        return None
+     query_lower = query.lower()
+ 
+     # Exact match
+ 
+     for entry in self.medical_entries:
+ 
+         if entry.lower() in query_lower:
+ 
+             return entry
+ 
+     # Fuzzy match
+ 
+     match = process.extractOne(
+         query,
+         self.medical_entries,
+         score_cutoff=80
+     )
+ 
+     if match:
+ 
+         entity = match[0]
+ 
+         return entity
+ 
+     return None
+ 
+ 
