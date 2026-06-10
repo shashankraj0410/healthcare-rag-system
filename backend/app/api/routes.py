@@ -1,3 +1,5 @@
+from asyncio.log import logger
+
 from fastapi import APIRouter
 
 from app.api.schemas import (
@@ -21,10 +23,33 @@ def ask_question(
     request: QuestionRequest
 ):
 
-    result = (
-        answer_generator.answer(
-            request.question
-        )
-    )
+    try:
 
-    return result
+        result = (
+            answer_generator.answer(
+                request.question,
+                request.session_id
+            )
+        )
+    
+        return result
+    
+    except Exception as e:
+    
+        logger.error(
+            f"Unhandled API error: {e}"
+        )
+    
+        return {
+    
+            "question": request.question,
+    
+            "answer":
+                (
+                    "An unexpected error occurred."
+                ),
+    
+            "detected_section": None,
+    
+            "sources": []
+        }

@@ -54,6 +54,8 @@ class QueryRouter:
 
         r"\bmedication\b",
         r"\bmedications\b"
+        
+        r"\btreating\b"
     ],
 
     "Causes": [
@@ -67,16 +69,23 @@ class QueryRouter:
         r"\breasons\b",
 
         r"\borigin\b"
+        
+        r"\bcaused by\b"
     ],
 
     "Prevention": [
 
         r"\bprevent\b",
-        r"\bprevention\b",
 
-        r"\bavoid\b",
-
-        r"\breduce risk\b"
+         r"\bprevention\b",
+     
+         r"\bprevented\b",
+     
+         r"\bpreventing\b",
+     
+         r"\bavoid\b",
+     
+         r"\breduce risk\b"
     ],
 
     "Prognosis": [
@@ -88,6 +97,8 @@ class QueryRouter:
         r"\brecovery\b",
 
         r"\bsurvival\b"
+        
+        r"\bfuture\b"
     ],
 
     "Definition": [

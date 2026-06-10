@@ -15,6 +15,14 @@ class QueryRewriter:
         r"\bits\b",
 
         r"\bit\b",
+        
+        r"\bthis\b",
+        
+        r"\bthat\b",
+        
+        r"\bthem\b",
+        
+        r"\bthey\b",
 
         r"\bthat disease\b",
 
@@ -27,16 +35,55 @@ class QueryRewriter:
 
     def rewrite(
        self,
-       query: str
+       query: str,
+         session_id: str
    ):
-   
+       query_lower = query.lower()
+       
+       history = (
+           memory.get_recent_history(
+               session_id,
+               limit=5
+           )
+       )
+       
+       logger.info(
+           f"Recent history:{history}"
+       )
+       
+       contains_pronoun = any(
+           re.search(
+               pattern,
+               query_lower
+           )
+           for pattern in self.PRONOUN_PATTERNS
+       )
+       if not contains_pronoun:
+           return query
+       
        entity = (
-           memory.get_entity()
+           memory.get_entity(session_id)
        )
    
        if not entity:
-   
-           return query
+     
+         query_lower = query.lower()
+     
+         contains_pronoun = any(
+     
+             re.search(
+                 pattern,
+                 query_lower
+             )
+     
+             for pattern in self.PRONOUN_PATTERNS
+         )
+     
+         if contains_pronoun:
+     
+             return None
+     
+         return query
    
        query_lower = (
            query.lower()

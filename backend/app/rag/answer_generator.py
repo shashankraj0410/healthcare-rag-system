@@ -9,7 +9,10 @@ from app.rag.gemini_service import (
 )
 
 from app.rag.prompt_templates import (
-    MedicalPromptTemplates
+    MedicalPromptTemplates,
+    ComparisonPrompt,
+    OverviewPrompt,
+    ExplanationPrompt
 )
 
 from app.rag.query_router import (
@@ -60,6 +63,14 @@ from app.rag.query_rewriter import (
 from app.rag.conversation_memory import (
     memory
 )
+
+from app.rag.comparision_extractor import (
+    ComparisonExtractor
+)
+
+
+
+
 
 class AnswerGenerator:
     """
@@ -118,6 +129,10 @@ class AnswerGenerator:
             entity_extractor
         )
         
+        self.comparison_extractor = (
+            ComparisonExtractor()
+        )
+
         self.symptom_extractor = (
             SymptomExtractor()
         )
@@ -185,6 +200,7 @@ class AnswerGenerator:
     def answer(
         self,
         question: str,
+        session_id: str,
         top_k: int = 5
     ) -> Dict:
 
@@ -193,10 +209,41 @@ class AnswerGenerator:
             f"{question}"
         )
         
+        memory.add_question(
+            session_id=session_id,
+            question=question
+        )
+        
         
         question = self.query_rewriter.rewrite(
-            question
+            query= question,
+            session_id= session_id
         )
+        
+        if question is None:
+        
+            return {
+        
+                "question": question,
+        
+                "query_type":
+                    "clarification",
+        
+                "detected_section":
+                    None,
+        
+                "detected_entity":
+                    None,
+        
+                "answer":
+                    (
+                        "Please specify the "
+                        "medical condition "
+                        "you are referring to."
+                    ),
+        
+                "sources": []
+            }
         
         logger.info(
             f"Rewritten question: "
@@ -276,6 +323,274 @@ class AnswerGenerator:
                     "for medical questions."
                 ),
                 "sources": []
+            }
+            
+            
+        # ==================================
+# Explanation Route
+# ==================================
+
+        if query_type == "explanation":
+        
+            logger.info(
+                "Executing explanation route"
+            )
+            
+            entity = (
+                self.entity_extractor
+                .extract_entity(
+                    question
+                )
+            )
+            
+            logger.info(
+                f"Explanation entity: "
+                f"{entity}"
+            )
+            
+            if not entity:
+    
+                return {
+            
+                    "question": question,
+            
+                    "query_type": query_type,
+            
+                    "detected_entity": None,
+            
+                    "detected_section": None,
+            
+                    "answer":
+                        (
+                            "Could not identify "
+                            "the medical condition."
+                        ),
+            
+                    "sources": []
+                }
+                
+                
+            retrieved_chunks = (
+                    self.retriever.retrieve(
+                        query=entity,
+                        top_k=10,
+                        entry_name=entity
+                    )
+                )
+            logger.info(
+                f"Explanation retrieved "
+                f"{len(retrieved_chunks)} chunks"
+            )
+    
+            if not retrieved_chunks:
+    
+                return {
+            
+                    "question": question,
+            
+                    "query_type": query_type,
+            
+                    "detected_entity": entity,
+            
+                    "detected_section": None,
+            
+                    "answer":
+                        (
+                            "I could not find "
+                            "relevant information "
+                            "for this condition."
+                        ),
+            
+                    "sources": []
+                }
+                
+            context = (
+                self.context_builder
+                .build_context(
+                    retrieved_chunks
+                )
+            )
+            
+            prompt = (
+                ExplanationPrompt.build(
+                    context=context,
+                    disease=entity
+                )
+            )
+            
+            try:
+            
+                answer = (
+                    self.gemini_service
+                    .generate(
+                        prompt
+                    )
+                )
+            
+            except Exception as e:
+            
+                logger.error(
+                    f"Explanation generation failed: {e}"
+                )
+            
+                answer = (
+                    f"Explanation information "
+                    f"was retrieved for "
+                    f"{entity}, but the AI "
+                    f"generation service is "
+                    f"currently unavailable."
+                )
+            
+            return {
+            
+                "question": question,
+            
+                "query_type": query_type,
+            
+                "detected_entity": entity,
+            
+                "detected_section": None,
+            
+                "answer": answer,
+            
+                "sources":
+                    self._build_sources(
+                        retrieved_chunks
+                    )
+            }
+
+        # ==================================
+        # Comparison Route
+        # ==================================
+
+        if query_type == "comparison":
+
+            logger.info(
+                "Executing comparison route"
+            )
+
+            comparison = (
+                self.comparison_extractor
+                .extract(question)
+            )
+
+            if not comparison:
+
+                return {
+                    "question": question,
+                    "query_type": query_type,
+                    "answer":
+                        "Could not identify the two conditions to compare.",
+                    "sources": []
+                }
+
+            disease_1, disease_2 = comparison
+
+            entity_1 = (
+                self.entity_extractor
+                .extract_entity(
+                    disease_1
+                )
+            )
+
+            entity_2 = (
+                self.entity_extractor
+                .extract_entity(
+                    disease_2
+                )
+            )
+
+            if not entity_1 or not entity_2:
+
+                return {
+                    "question": question,
+                    "query_type": query_type,
+                    "answer": (
+                        "I could not identify both "
+                        "medical conditions."
+                    ),
+                    "sources": []
+                }
+
+            chunks_1 = (
+                self.retriever.retrieve(
+                    query=entity_1,
+                    top_k=5,
+                    entry_name=entity_1
+                )
+            )
+
+            chunks_2 = (
+                self.retriever.retrieve(
+                    query=entity_2,
+                    top_k=5,
+                    entry_name=entity_2
+                )
+            )
+
+            context_1 = (
+                self.context_builder
+                .build_context(
+                    chunks_1
+                )
+            )
+
+            context_2 = (
+                self.context_builder
+                .build_context(
+                    chunks_2
+                )
+            )
+
+            comparison_context = f"""
+
+            === {entity_1} ===
+            
+            {context_1}
+            
+            === {entity_2} ===
+            
+            {context_2}
+            
+            """
+            prompt = (
+                ComparisonPrompt.build(
+                    context=comparison_context,
+                    disease_1=entity_1,
+                    disease_2=entity_2
+                )
+            )
+
+            try:
+
+                answer = (
+                    self.gemini_service
+                    .generate(prompt)
+                )
+
+            except Exception as e:
+
+                logger.error(
+                    f"Comparision generation failed: {e}"
+                )
+
+                answer = (
+                    f"Comparison data was retrieved successfully "
+                    f"for {entity_1} and {entity_2}, but the AI "
+                    f"generation service is currently unavailable."
+                )
+
+            return {
+                "question": question,
+                "query_type": query_type,
+                "detected_entity":
+                    f"{entity_1} vs {entity_2}",
+                "detected_section": None,
+                "answer": answer,
+                "sources":
+                    self._build_sources(
+                        chunks_1 + chunks_2
+                    )
             }
 
         # ==================================
@@ -400,7 +715,138 @@ class AnswerGenerator:
                     )
             }
 
-        # ==================================
+      # ==================================
+# Overview Route
+# ==================================
+
+        if query_type == "overview":
+        
+            logger.info(
+                "Executing overview route"
+            )
+        
+            entity = (
+                self.entity_extractor
+                .extract_entity(
+                    question
+                )
+            )
+        
+            logger.info(
+                f"Overview entity: {entity}"
+            )
+        
+            if not entity:
+        
+                return {
+        
+                    "question": question,
+        
+                    "query_type": query_type,
+        
+                    "detected_entity": None,
+        
+                    "detected_section": None,
+        
+                    "answer":
+                        (
+                            "Could not identify "
+                            "the medical condition."
+                        ),
+        
+                    "sources": []
+                }
+        
+            retrieved_chunks = (
+                self.retriever.retrieve(
+                    query=entity,
+                    top_k=15,
+                    entry_name=entity
+                )
+            )
+        
+            logger.info(
+                f"Overview retrieved "
+                f"{len(retrieved_chunks)} chunks"
+            )
+        
+            if not retrieved_chunks:
+        
+                return {
+        
+                    "question": question,
+        
+                    "query_type": query_type,
+        
+                    "detected_entity": entity,
+        
+                    "detected_section": None,
+        
+                    "answer":
+                        (
+                            "I could not find "
+                            "relevant information "
+                            "for this condition."
+                        ),
+        
+                    "sources": []
+                }
+        
+            context = (
+                self.context_builder
+                .build_context(
+                    retrieved_chunks
+                )
+            )
+        
+            prompt = (
+                OverviewPrompt.build(
+                    context=context,
+                    disease=entity
+                )
+            )
+        
+            try:
+        
+                answer = (
+                    self.gemini_service
+                    .generate(
+                        prompt
+                    )
+                )
+        
+            except Exception as e:
+        
+                logger.error(
+                    f"Overview generation failed: {e}"
+                )
+        
+                answer = (
+                    f"Overview information "
+                    f"was retrieved for "
+                    f"{entity}, but the AI "
+                    f"generation service is "
+                    f"currently unavailable."
+                )
+        
+            return {
+        
+                "question": question,
+        
+                "query_type": query_type,
+        
+                "detected_entity": entity,
+        
+                "detected_section": None,
+        
+                "answer": answer,
+        
+                "sources":
+                    self._build_sources(
+                        retrieved_chunks
+                    )
+            }
+    # ==================================
         # Disease Route
         # ==================================
 
@@ -437,6 +883,34 @@ class AnswerGenerator:
                 entry_name=entity
             )
         )
+        
+        if not retrieved_chunks and entity:
+
+            logger.info(
+                "Retrying retrieval without section filter"
+            )
+        
+            retrieved_chunks = (
+                self.retriever.retrieve(
+                    query=question,
+                    top_k=top_k,
+                    section=None,
+                    entry_name=entity
+                )
+            )
+        
+        if not retrieved_chunks:
+
+            logger.info(
+                "Retrying retrieval without entity filter"
+            )
+        
+            retrieved_chunks = (
+                self.retriever.retrieve(
+                    query=question,
+                    top_k=top_k
+                )
+            )
         
         logger.info(
            f"Retrieved chunk count: "
@@ -481,7 +955,8 @@ class AnswerGenerator:
         if entity_to_save:
 
          memory.save_entity(
-             entity_to_save
+                session_id=session_id,
+                    entity= entity_to_save
          )
 
         context = (

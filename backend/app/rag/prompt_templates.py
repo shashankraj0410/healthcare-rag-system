@@ -82,3 +82,101 @@ USER SYMPTOMS:
 
 ANSWER:
 """
+
+
+class ComparisonPrompt:
+
+    @staticmethod
+    def build(
+        context: str,
+        disease_1: str,
+        disease_2: str
+    ):
+
+        return f"""
+Compare the following two
+medical conditions.
+
+Condition 1:
+{disease_1}
+
+Condition 2:
+{disease_2}
+
+Comparison Context:
+
+{context}
+
+Compare them under:
+
+1. Definition
+2. Causes
+3. Symptoms
+4. Diagnosis
+5. Treatment
+6. Prevention
+7. Prognosis
+
+Use only the supplied context.
+"""
+
+
+class OverviewPrompt:
+
+    @staticmethod
+    def build(
+        context: str,
+        disease: str
+    ):
+
+        return f"""
+Provide a complete medical overview
+of:
+
+{disease}
+
+Context:
+
+{context}
+
+Structure the answer using:
+
+1. Definition
+2. Causes
+3. Symptoms
+4. Diagnosis
+5. Treatment
+6. Prevention
+7. Prognosis
+
+Use only the supplied context.
+"""
+
+class ExplanationPrompt:
+
+    @staticmethod
+    def build(
+        context: str,
+        disease: str
+    ):
+
+        return f"""
+Explain {disease}
+in simple patient-friendly language.
+
+Avoid medical jargon.
+
+Use:
+
+1. What it is
+2. What causes it
+3. Common symptoms
+4. How doctors diagnose it
+5. How it is treated
+
+Context:
+
+{context}
+
+Use only supplied context.
+"""

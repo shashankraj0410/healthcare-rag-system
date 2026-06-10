@@ -56,6 +56,54 @@ class QueryClassifier:
         "diagnosis of",
         "definition of"
     }
+    
+    OVERVIEW_KEYWORDS = {
+
+    "overview",
+
+    "complete overview",
+
+    "full overview",
+
+    "all about",
+
+    "tell me everything about",
+
+    "complete information",
+
+    "full information"
+    }
+    
+    
+    EXPLAIN_KEYWORDS = {
+
+    "explain",
+
+    "simple explanation",
+
+    "easy explanation",
+
+    "easy language",
+
+    "like i'm 10",
+
+    "for a patient",
+
+    "in simple words"
+}
+    
+    COMPARISON_KEYWORDS = {
+
+    "compare",
+
+    "difference between",
+
+    "difference",
+
+    "vs",
+
+    "versus"
+    }
 
     def classify(
         self,
@@ -63,6 +111,26 @@ class QueryClassifier:
     ) -> str:
 
         q = question.lower()
+        
+        for keyword in self.EXPLAIN_KEYWORDS:
+
+            if keyword in q:
+        
+                logger.info(
+                    "Query classified as explanation"
+                )
+        
+                return "explanation"
+        
+        for keyword in self.COMPARISON_KEYWORDS:
+        
+            if keyword in q:
+        
+                logger.info(
+                    "Query classified as comparison"
+                )
+        
+                return "comparison"
 
         for keyword in self.EMERGENCY_KEYWORDS:
 
